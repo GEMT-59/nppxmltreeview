@@ -100,6 +100,28 @@ namespace NppXmlTreeviewPlugin
             Win32.WritePrivateProfileString("Filter", "HiddenTags", string.Join(";", tags), iniFilePath);
         }
 
+        internal static string[] LoadShownAttributes()
+        {
+            var value = new StringBuilder(32767);
+            Win32.GetPrivateProfileString("View", "Attributes", "", value, value.Capacity, iniFilePath);
+            return value.ToString().Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        internal static void SaveShownAttributes(string[] attributes)
+        {
+            Win32.WritePrivateProfileString("View", "Attributes", string.Join(";", attributes), iniFilePath);
+        }
+
+        internal static bool LoadStartCollapsed()
+        {
+            return Win32.GetPrivateProfileInt("View", "StartCollapsed", 1, iniFilePath) != 0;
+        }
+
+        internal static void SaveStartCollapsed(bool value)
+        {
+            Win32.WritePrivateProfileString("View", "StartCollapsed", value ? "1" : "0", iniFilePath);
+        }
+
         #endregion
 
         #region " Menu functions "
@@ -133,7 +155,7 @@ namespace NppXmlTreeviewPlugin
 
                 NppTbData _nppTbData = new NppTbData();
                 _nppTbData.hClient = frmMyDlg.Handle;
-                _nppTbData.pszName = "XML Treeview";
+                _nppTbData.pszName = "XML Treeview v" + Assembly.GetExecutingAssembly().GetName().Version;
                 _nppTbData.dlgID = idMyDlg;
                 _nppTbData.uMask = NppTbMsg.DWS_DF_CONT_RIGHT | NppTbMsg.DWS_ICONTAB | NppTbMsg.DWS_ICONBAR;
                 _nppTbData.hIconTab = (uint)tbIcon.Handle;

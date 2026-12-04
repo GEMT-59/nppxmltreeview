@@ -23,6 +23,11 @@ namespace NppXmlTreeviewPlugin.Forms
         // because the background worker reads it.
         private volatile HashSet<string> _hiddenTags;
         private volatile bool _refreshPending;
+        private bool _startCollapsed;
+        // Attributes appended to the node labels, in display order. Replaced as a whole.
+        private volatile string[] _shownAttributes;
+        private Button _attributeButton;
+        private ContextMenuStrip _attributeMenu;
         private Button _filterButton;
         private ContextMenuStrip _filterMenu;
         private ContextMenuStrip _nodeMenu;
@@ -40,7 +45,10 @@ namespace NppXmlTreeviewPlugin.Forms
             this.TooltipButtonToogle.SetToolTip(this.ButtonToggle, "Collapse treeview");
 
             this._hiddenTags = new HashSet<string>(Main.LoadHiddenTags(), StringComparer.Ordinal);
+            this._startCollapsed = Main.LoadStartCollapsed();
+            this._shownAttributes = Main.LoadShownAttributes();
             InitializeFilterControls();
+            InitializeAttributeControls();
 
             // Get the values from the open document.
             UpdateUserInterface();
@@ -112,6 +120,106 @@ namespace NppXmlTreeviewPlugin.Forms
             UpdateFilterButtonText();
         }
 
+        private void InitializeAttributeControls()
+        {
+            this._attributeMenu = new ContextMenuStrip(this.components);
+            this._attributeButton = new Button
+            {
+                FlatStyle = FlatStyle.Flat,
+                Font = new System.Drawing.Font("Microsoft Sans Serif", 6.5F),
+                Size = new System.Drawing.Size(72, 18),
+                Margin = new Padding(3, 2, 3, 0),
+                Padding = new Padding(0)
+            };
+            this._attributeButton.FlatAppearance.BorderSize = 0;
+            this._attributeButton.Click += AttributeButton_Click;
+            this.flowLayoutPanel1.Controls.Add(this._attributeButton);
+            this.flowLayoutPanel1.Controls.SetChildIndex(this._attributeButton, 3);
+            UpdateAttributeButtonText();
+        }
+
+        private void UpdateAttributeButtonText()
+        {
+            var attributes = this._shownAttributes;
+            this._attributeButton.Text = attributes.Length == 0 ? "Attributs" : $"Attributs ({attributes.Length})";
+            this.TooltipButtonToogle.SetToolTip(this._attributeButton,
+                attributes.Length == 0 ? "Aucun attribut affiché" : "Affichés : " + string.Join(", ", attributes));
+        }
+
+        /// <summary>
+        ///     Shows one checkable entry per attribute name found in the document.
+        /// </summary>
+        private void AttributeButton_Click(object sender, EventArgs e)
+        {
+            var root = this._rootNode;
+            var counts = root == null
+                ? new SortedDictionary<string, int>(StringComparer.Ordinal)
+                : root.CountAttributeNames();
+
+            foreach (var name in this._shownAttributes)
+            {
+                if (!counts.ContainsKey(name))
+                {
+                    counts[name] = 0;
+                }
+            }
+
+            this._attributeMenu.Items.Clear();
+
+            var clear = new ToolStripMenuItem("Aucun attribut") { Enabled = this._shownAttributes.Length > 0 };
+            clear.Click += (s, a) => SetShownAttributes(new string[0]);
+            this._attributeMenu.Items.Add(clear);
+            this._attributeMenu.Items.Add(new ToolStripSeparator());
+
+            foreach (var pair in counts)
+            {
+                this._attributeMenu.Items.Add(CreateAttributeMenuItem(pair.Key, $"{pair.Key} ({pair.Value})"));
+            }
+
+            this._attributeMenu.Show(this._attributeButton, 0, this._attributeButton.Height);
+        }
+
+        private ToolStripMenuItem CreateAttributeMenuItem(string name, string text)
+        {
+            // A single ampersand would be read as a keyboard mnemonic.
+            var item = new ToolStripMenuItem(text.Replace("&", "&&"))
+            {
+                Checked = this._shownAttributes.Contains(name)
+            };
+            item.Click += (s, a) => SetShownAttributes(this._shownAttributes.Contains(name)
+                ? this._shownAttributes.Where(x => x != name).ToArray()
+                : this._shownAttributes.Concat(new[] { name }).ToArray());
+            return item;
+        }
+
+        private void SetShownAttributes(string[] attributes)
+        {
+            this._shownAttributes = attributes;
+            Main.SaveShownAttributes(attributes);
+            UpdateAttributeButtonText();
+
+            if (this._workerIsRunning)
+            {
+                UpdateUserInterface();
+                return;
+            }
+
+            // Only the labels change: the tree is not rebuilt, so open branches stay open.
+            this.treeView.BeginUpdate();
+            var pending = new Stack<TreeNode>(this.treeView.Nodes.Cast<TreeNode>());
+            while (pending.Count > 0)
+            {
+                var treeNode = pending.Pop();
+                treeNode.Text = ((TextBoundary)treeNode.Tag).Source.GetLabel(attributes);
+                treeNode.ToolTipText = treeNode.Text;
+                foreach (TreeNode child in treeNode.Nodes)
+                {
+                    pending.Push(child);
+                }
+            }
+            this.treeView.EndUpdate();
+        }
+
         private void UpdateFilterButtonText()
         {
             var count = this._hiddenTags.Count;
@@ -145,6 +253,15 @@ namespace NppXmlTreeviewPlugin.Forms
             var showAll = new ToolStripMenuItem("Tout afficher") { Enabled = this._hiddenTags.Count > 0 };
             showAll.Click += (s, a) => SetHiddenTags(new HashSet<string>(StringComparer.Ordinal));
             this._filterMenu.Items.Add(showAll);
+
+            var startCollapsed = new ToolStripMenuItem("Ouvrir l'arbre replié") { Checked = this._startCollapsed };
+            startCollapsed.Click += (s, a) =>
+            {
+                this._startCollapsed = !this._startCollapsed;
+                Main.SaveStartCollapsed(this._startCollapsed);
+                UpdateUserInterface();
+            };
+            this._filterMenu.Items.Add(startCollapsed);
             this._filterMenu.Items.Add(new ToolStripSeparator());
 
             foreach (var pair in counts)
@@ -175,6 +292,17 @@ namespace NppXmlTreeviewPlugin.Forms
             var showAll = new ToolStripMenuItem("Tout afficher") { Enabled = this._hiddenTags.Count > 0 };
             showAll.Click += (s, a) => SetHiddenTags(new HashSet<string>(StringComparer.Ordinal));
             this._nodeMenu.Items.Add(showAll);
+
+            var source = ((TextBoundary)node.Tag).Source;
+            if (source.Attributes.Count > 0)
+            {
+                var attributes = new ToolStripMenuItem("Attributs à afficher");
+                foreach (var name in source.Attributes.Keys)
+                {
+                    attributes.DropDownItems.Add(CreateAttributeMenuItem(name, name));
+                }
+                this._nodeMenu.Items.Add(attributes);
+            }
 
             this._nodeMenu.Show(this.treeView, location);
         }
@@ -285,11 +413,11 @@ namespace NppXmlTreeviewPlugin.Forms
             // Finish up the operation.
             if (this.treeView.InvokeRequired)
             {
-                this.treeView.Invoke(new ExpandTreeViewDelegate(ExpandTreeView));
+                this.treeView.Invoke(new ExpandTreeViewDelegate(ShowInitialTreeView));
             }
             else
             {
-                ExpandTreeView();
+                ShowInitialTreeView();
             }
 
             if (this.LabelStatus.InvokeRequired)
@@ -426,6 +554,23 @@ namespace NppXmlTreeviewPlugin.Forms
         private void AddNodeToTreeView(TreeNode treeNode)
         {
             this.treeView.Nodes.Add(treeNode);
+        }
+
+        /// <summary>
+        ///     Displays a freshly built tree, collapsed or expanded according to the setting.
+        /// </summary>
+        private void ShowInitialTreeView()
+        {
+            if (!this._startCollapsed)
+            {
+                ExpandTreeView();
+                return;
+            }
+
+            CollapseTreeView();
+            // Keep the first level visible.
+            this.treeView.Nodes[0].Expand();
+            this.treeView.Visible = true;
         }
 
         /// <summary>
@@ -612,13 +757,14 @@ namespace NppXmlTreeviewPlugin.Forms
         /// </summary>
         /// <param name="node">The npp tree node.</param>
         /// <returns>The tree node.</returns>
-        private static TreeNode GenerateTreeNode(NppXmlNode node)
+        private TreeNode GenerateTreeNode(NppXmlNode node)
         {
+            var label = node.GetLabel(this._shownAttributes);
             return new TreeNode
             {
-                ToolTipText = $"{node.Name}",
-                Tag = new TextBoundary(node.StartPosition, node.EndPosition, node.Id, node.TagName),
-                Text = node.Name,
+                ToolTipText = label,
+                Tag = new TextBoundary(node.StartPosition, node.EndPosition, node.Id, node.TagName) { Source = node },
+                Text = label,
                 // The name is the key.
                 Name = node.Id.ToString()
             };

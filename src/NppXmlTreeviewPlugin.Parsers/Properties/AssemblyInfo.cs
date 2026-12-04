@@ -22,6 +22,6 @@ using System.Runtime.InteropServices;
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("eaba4132-6e8c-41ec-b6f0-666efca5439a")]
 
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyInformationalVersion("0.1.0-Logging.1+86.Branch.Logging.Sha.0b2f3cd3fb32e2fdb47e3a778ba22b63726b2c6c")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyInformationalVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]

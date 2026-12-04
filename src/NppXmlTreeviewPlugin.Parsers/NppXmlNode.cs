@@ -36,6 +36,13 @@ namespace NppXmlTreeviewPlugin.Parsers
         public string TagName { get; }
 
         /// <summary>
+        ///     The XML attributes of the element.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Attributes => _attributes;
+
+        private readonly Dictionary<string, string> _attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
         ///     Internal id for the node.
         /// </summary>
         public int Id { get; }
@@ -115,6 +122,57 @@ namespace NppXmlTreeviewPlugin.Parsers
             }
 
             return null;
+        }
+
+        /// <summary>
+        ///     Counts the attribute names used by this node and its descendants.
+        /// </summary>
+        /// <returns>The number of elements carrying each attribute, sorted by attribute name.</returns>
+        public SortedDictionary<string, int> CountAttributeNames()
+        {
+            var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            CountAttributeNames(counts);
+            return counts;
+        }
+
+        private void CountAttributeNames(IDictionary<string, int> counts)
+        {
+            foreach(var name in _attributes.Keys)
+            {
+                int count;
+                counts.TryGetValue(name, out count);
+                counts[name] = count + 1;
+            }
+
+            foreach(var child in _childNodes)
+            {
+                child.CountAttributeNames(counts);
+            }
+        }
+
+        /// <summary>
+        ///     Builds the node label: the name followed by the requested attributes the element has.
+        /// </summary>
+        /// <param name="attributeNames">The attributes to display, in display order.</param>
+        /// <returns>The label.</returns>
+        public string GetLabel(IEnumerable<string> attributeNames)
+        {
+            const int maxValueLength = 60;
+            var parts = new List<string>();
+
+            foreach(var attributeName in attributeNames)
+            {
+                string value;
+                if(!_attributes.TryGetValue(attributeName, out value))
+                    continue;
+
+                if(value.Length > maxValueLength)
+                    value = value.Substring(0, maxValueLength) + "...";
+
+                parts.Add(attributeName + "=" + value);
+            }
+
+            return parts.Count == 0 ? Name : Name + "   [" + string.Join(" | ", parts) + "]";
         }
 
         /// <summary>
@@ -221,6 +279,18 @@ namespace NppXmlTreeviewPlugin.Parsers
             }
 
             node.Name = nodeName;
+
+            // The reader is still on the element: keep its attributes.
+            if(xmlTextReader.MoveToFirstAttribute())
+            {
+                do
+                {
+                    node._attributes[xmlTextReader.Name] = xmlTextReader.Value;
+                }
+                while(xmlTextReader.MoveToNextAttribute());
+
+                xmlTextReader.MoveToElement();
+            }
 
             while(xmlTextReader.Read())
             {
