@@ -1,0 +1,53 @@
+name: Build plugin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+            output: src/NppXmlTreeviewPlugin/bin/x64/Release
+          - arch: x86
+            platform: AnyCPU
+            output: src/NppXmlTreeviewPlugin/bin/Release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Restore packages
+        shell: pwsh
+        run: |
+          nuget restore src/NppXmlTreeviewPlugin/packages.config -PackagesDirectory packages
+          nuget restore src/NppXmlTreeviewPlugin.Parsers/packages.config -PackagesDirectory packages
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $lib = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\lib.exe" | Select-Object -Last 1
+          msbuild src/NppXmlTreeviewPlugin/NppXmlTreeviewPlugin.csproj /p:Configuration=Release /p:Platform=${{ matrix.platform }} /p:TargetFrameworkVersion=v4.8 "/p:DevEnvDir=$($lib.DirectoryName)"
+
+      - name: Collect files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item "${{ matrix.output }}/NppXmlTreeviewPlugin.dll" dist
+          Copy-Item "${{ matrix.output }}/NppXmlTreeviewPlugin" dist -Recurse
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NppXmlTreeviewPlugin-${{ matrix.arch }}
+          path: dist
+          if-no-files-found: error
