@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Text;
@@ -18,6 +19,14 @@ namespace NppXmlTreeviewPlugin.Forms
         private NppXmlNode _rootNode;
         private readonly ILogger _logger;
 
+        // Tag names hidden from the tree. Replaced as a whole, never modified in place,
+        // because the background worker reads it.
+        private volatile HashSet<string> _hiddenTags;
+        private volatile bool _refreshPending;
+        private Button _filterButton;
+        private ContextMenuStrip _filterMenu;
+        private ContextMenuStrip _nodeMenu;
+
         #region CONSTRUCTORS
 
         public FormTreeView()
@@ -29,6 +38,9 @@ namespace NppXmlTreeviewPlugin.Forms
                       .CreateLogger();
 
             this.TooltipButtonToogle.SetToolTip(this.ButtonToggle, "Collapse treeview");
+
+            this._hiddenTags = new HashSet<string>(Main.LoadHiddenTags(), StringComparer.Ordinal);
+            InitializeFilterControls();
 
             // Get the values from the open document.
             UpdateUserInterface();
@@ -45,12 +57,15 @@ namespace NppXmlTreeviewPlugin.Forms
         {
             if (this._workerIsRunning)
             {
+                // Replayed once the current worker is done.
+                this._refreshPending = true;
                 return;
             }
 
             // Start the background worker.
             var backgroundWorker = new BackgroundWorker();
             backgroundWorker.DoWork += BackgroundWorker_UpdateUserInterfaceDoWork;
+            backgroundWorker.RunWorkerCompleted += BackgroundWorker_UpdateUserInterfaceCompleted;
             backgroundWorker.RunWorkerAsync();
             this._workerIsRunning = true;
         }
@@ -73,6 +88,123 @@ namespace NppXmlTreeviewPlugin.Forms
         #endregion
 
         #region PRIVATE METHODS
+
+        /// <summary>
+        ///     Creates the filter button and the context menus.
+        /// </summary>
+        private void InitializeFilterControls()
+        {
+            this._filterMenu = new ContextMenuStrip(this.components);
+            this._nodeMenu = new ContextMenuStrip(this.components);
+
+            this._filterButton = new Button
+            {
+                FlatStyle = FlatStyle.Flat,
+                Font = new System.Drawing.Font("Microsoft Sans Serif", 6.5F),
+                Size = new System.Drawing.Size(60, 18),
+                Margin = new Padding(3, 2, 3, 0),
+                Padding = new Padding(0)
+            };
+            this._filterButton.FlatAppearance.BorderSize = 0;
+            this._filterButton.Click += FilterButton_Click;
+            this.flowLayoutPanel1.Controls.Add(this._filterButton);
+            this.flowLayoutPanel1.Controls.SetChildIndex(this._filterButton, 2);
+            UpdateFilterButtonText();
+        }
+
+        private void UpdateFilterButtonText()
+        {
+            var count = this._hiddenTags.Count;
+            this._filterButton.Text = count == 0 ? "Filtre" : $"Filtre ({count})";
+            this.TooltipButtonToogle.SetToolTip(this._filterButton,
+                count == 0 ? "Aucun élément masqué" : "Masqués : " + string.Join(", ", this._hiddenTags));
+        }
+
+        /// <summary>
+        ///     Shows one checkable entry per tag name: checked means visible.
+        /// </summary>
+        private void FilterButton_Click(object sender, EventArgs e)
+        {
+            var root = this._rootNode;
+            var counts = root == null
+                ? new SortedDictionary<string, int>(StringComparer.Ordinal)
+                : root.CountDescendantTagNames();
+
+            // Keep hidden tags listed even when the current document does not contain them,
+            // or when they are only found inside another hidden element.
+            foreach (var tag in this._hiddenTags)
+            {
+                if (!counts.ContainsKey(tag))
+                {
+                    counts[tag] = 0;
+                }
+            }
+
+            this._filterMenu.Items.Clear();
+
+            var showAll = new ToolStripMenuItem("Tout afficher") { Enabled = this._hiddenTags.Count > 0 };
+            showAll.Click += (s, a) => SetHiddenTags(new HashSet<string>(StringComparer.Ordinal));
+            this._filterMenu.Items.Add(showAll);
+            this._filterMenu.Items.Add(new ToolStripSeparator());
+
+            foreach (var pair in counts)
+            {
+                var tag = pair.Key;
+                var item = new ToolStripMenuItem($"{tag} ({pair.Value})")
+                {
+                    Checked = !this._hiddenTags.Contains(tag)
+                };
+                item.Click += (s, a) => ToggleTag(tag);
+                this._filterMenu.Items.Add(item);
+            }
+
+            this._filterMenu.Show(this._filterButton, 0, this._filterButton.Height);
+        }
+
+        private void ShowNodeMenu(TreeNode node, System.Drawing.Point location)
+        {
+            var tag = ((TextBoundary)node.Tag).TagName;
+
+            this._nodeMenu.Items.Clear();
+
+            // The root element is always displayed.
+            var hide = new ToolStripMenuItem($"Masquer les éléments « {tag} »") { Enabled = node.Parent != null };
+            hide.Click += (s, a) => ToggleTag(tag);
+            this._nodeMenu.Items.Add(hide);
+
+            var showAll = new ToolStripMenuItem("Tout afficher") { Enabled = this._hiddenTags.Count > 0 };
+            showAll.Click += (s, a) => SetHiddenTags(new HashSet<string>(StringComparer.Ordinal));
+            this._nodeMenu.Items.Add(showAll);
+
+            this._nodeMenu.Show(this.treeView, location);
+        }
+
+        private void ToggleTag(string tag)
+        {
+            var tags = new HashSet<string>(this._hiddenTags, StringComparer.Ordinal);
+            if (!tags.Remove(tag))
+            {
+                tags.Add(tag);
+            }
+            SetHiddenTags(tags);
+        }
+
+        private void SetHiddenTags(HashSet<string> tags)
+        {
+            this._hiddenTags = tags;
+            Main.SaveHiddenTags(tags);
+            UpdateFilterButtonText();
+            UpdateUserInterface();
+        }
+
+        private void BackgroundWorker_UpdateUserInterfaceCompleted(object sender, RunWorkerCompletedEventArgs e)
+        {
+            if (this._refreshPending)
+            {
+                this._refreshPending = false;
+                UpdateUserInterface();
+            }
+        }
 
         /// <summary>
         ///     Background worker method to do the user interface updated.
@@ -266,19 +398,24 @@ namespace NppXmlTreeviewPlugin.Forms
             {
                 return;
             }
-            for (var i = 0; i < inXmlNode.ChildNodes.Count; i++)
+            foreach (var xNode in inXmlNode.ChildNodes)
             {
-                var xNode = inXmlNode.ChildNodes.ElementAt(i);
+                // A hidden element is skipped together with its children.
+                if (this._hiddenTags.Contains(xNode.TagName))
+                {
+                    continue;
+                }
 
+                var treeNode = GenerateTreeNode(xNode);
                 if (this.treeView.InvokeRequired)
                 {
-                    this.treeView.Invoke(new AddNodeToNodeDelegate(AddNodeToNode), GenerateTreeNode(xNode), inTreeNode);
+                    this.treeView.Invoke(new AddNodeToNodeDelegate(AddNodeToNode), treeNode, inTreeNode);
                 }
                 else
                 {
-                    AddNodeToNode(GenerateTreeNode(xNode), inTreeNode);
+                    AddNodeToNode(treeNode, inTreeNode);
                 }
-                AddNode(xNode, inTreeNode.Nodes[i]);
+                AddNode(xNode, treeNode);
             }
         }
 
@@ -354,7 +491,13 @@ namespace NppXmlTreeviewPlugin.Forms
         /// <param name="id">The node id</param>
         private void SetTreeviewSelection(string id)
         {
-            this.treeView.SelectedNode = this.treeView.Nodes.Find(id, true)[0];
+            var matches = this.treeView.Nodes.Find(id, true);
+            if (matches.Length == 0)
+            {
+                // The element under the cursor is hidden.
+                return;
+            }
+            this.treeView.SelectedNode = matches[0];
             this.treeView.Focus();
         }
 
@@ -365,6 +508,12 @@ namespace NppXmlTreeviewPlugin.Forms
         /// <param name="e">The event arguments.</param>
         private void TreeView_NodeMouseClick(object sender, TreeNodeMouseClickEventArgs e)
         {
+            if (e.Button == MouseButtons.Right)
+            {
+                ShowNodeMenu(e.Node, e.Location);
+                return;
+            }
+
             var textBoundary = (TextBoundary)e.Node.Tag;
 
             // Highlight the text.
@@ -468,7 +617,7 @@ namespace NppXmlTreeviewPlugin.Forms
             return new TreeNode
             {
                 ToolTipText = $"{node.Name}",
-                Tag = new TextBoundary(node.StartPosition, node.EndPosition, node.Id),
+                Tag = new TextBoundary(node.StartPosition, node.EndPosition, node.Id, node.TagName),
                 Text = node.Name,
                 // The name is the key.
                 Name = node.Id.ToString()

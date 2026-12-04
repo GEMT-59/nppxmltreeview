@@ -31,6 +31,11 @@ namespace NppXmlTreeviewPlugin.Parsers
         public string Name { get; private set; }
 
         /// <summary>
+        ///     The XML tag name of the node (Name can be replaced by an attribute value).
+        /// </summary>
+        public string TagName { get; }
+
+        /// <summary>
         ///     Internal id for the node.
         /// </summary>
         public int Id { get; }
@@ -60,6 +65,7 @@ namespace NppXmlTreeviewPlugin.Parsers
         private NppXmlNode(string name, NppXmlNodePosition startPosition)
         {
             Name = name;
+            TagName = name;
             StartPosition = startPosition;
             Id = _nodeId;
             _childNodes = new List<NppXmlNode>();
@@ -76,6 +82,7 @@ namespace NppXmlTreeviewPlugin.Parsers
         private NppXmlNode(string name, NppXmlNodePosition startPosition, NppXmlNode parent)
         {
             Name = name;
+            TagName = name;
             StartPosition = startPosition;
             Parent = parent;
             Id = _nodeId;
@@ -108,6 +115,28 @@ namespace NppXmlTreeviewPlugin.Parsers
             }
 
             return null;
+        }
+
+        /// <summary>
+        ///     Counts the elements below this node, grouped by tag name.
+        /// </summary>
+        /// <returns>The number of elements for each tag name, sorted by tag name.</returns>
+        public SortedDictionary<string, int> CountDescendantTagNames()
+        {
+            var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            CountDescendantTagNames(counts);
+            return counts;
+        }
+
+        private void CountDescendantTagNames(IDictionary<string, int> counts)
+        {
+            foreach(var child in _childNodes)
+            {
+                int count;
+                counts.TryGetValue(child.TagName, out count);
+                counts[child.TagName] = count + 1;
+                child.CountDescendantTagNames(counts);
+            }
         }
 
         /// <summary>

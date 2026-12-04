@@ -13,8 +13,10 @@ namespace NppXmlTreeviewPlugin
         /// <param name="startNodePosition">The start node position.</param>
         /// <param name="endNodePosition">The end index.</param>
         /// <param name="id">The node id.</param>
-        public TextBoundary(NppXmlNodePosition startNodePosition, NppXmlNodePosition endNodePosition, int id)
+        /// <param name="tagName">The XML tag name.</param>
+        public TextBoundary(NppXmlNodePosition startNodePosition, NppXmlNodePosition endNodePosition, int id, string tagName)
         {
+            this.TagName = tagName;
             this.StartNodePosition = startNodePosition;
             this.EndNodePosition = endNodePosition;
             this.Id = id;
@@ -29,6 +31,11 @@ namespace NppXmlTreeviewPlugin
         /// The end node position of the text.
         /// </summary>
         public NppXmlNodePosition EndNodePosition { get; private set; }
+
+        /// <summary>
+        /// The XML tag name.
+        /// </summary>
+        public string TagName { get; private set; }
 
         /// <summary>
         /// The node id.

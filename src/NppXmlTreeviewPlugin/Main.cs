@@ -86,6 +86,22 @@ namespace NppXmlTreeviewPlugin
         }
         #endregion
 
+        #region " Filter settings "
+
+        internal static string[] LoadHiddenTags()
+        {
+            var value = new StringBuilder(32767);
+            Win32.GetPrivateProfileString("Filter", "HiddenTags", "", value, value.Capacity, iniFilePath);
+            return value.ToString().Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        internal static void SaveHiddenTags(System.Collections.Generic.IEnumerable<string> tags)
+        {
+            Win32.WritePrivateProfileString("Filter", "HiddenTags", string.Join(";", tags), iniFilePath);
+        }
+
+        #endregion
+
         #region " Menu functions "
 
         internal static void myMenuFunction()
