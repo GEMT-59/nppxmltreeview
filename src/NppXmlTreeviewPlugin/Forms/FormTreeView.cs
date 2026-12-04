@@ -669,11 +669,21 @@ namespace NppXmlTreeviewPlugin.Forms
             var endLineStartPos = (int)Win32.SendMessage(currentScintilla, SciMsg.SCI_POSITIONFROMLINE,
                 textBoundary.EndNodePosition.LineNumber, 0);
 
-            Win32.SendMessage(currentScintilla, SciMsg.SCI_SETSELECTIONSTART,
-                startLineStartPos + textBoundary.StartNodePosition.LinePosition, 0);
-            Win32.SendMessage(currentScintilla, SciMsg.SCI_SETSELECTIONEND,
-                endLineStartPos + textBoundary.EndNodePosition.LinePosition, 0);
-            Win32.SendMessage(currentScintilla, SciMsg.SCI_SCROLLCARET, 0, 0);
+            var startLine = textBoundary.StartNodePosition.LineNumber;
+
+            // Unfold the first line if it is hidden.
+            Win32.SendMessage(currentScintilla, SciMsg.SCI_ENSUREVISIBLE, startLine, 0);
+
+            // Anchor at the end and caret at the start: the view follows the first line of the element.
+            Win32.SendMessage(currentScintilla, SciMsg.SCI_SETSEL,
+                endLineStartPos + textBoundary.EndNodePosition.LinePosition,
+                startLineStartPos + textBoundary.StartNodePosition.LinePosition);
+
+            // Center that first line vertically.
+            var visibleLine = (int)Win32.SendMessage(currentScintilla, SciMsg.SCI_VISIBLEFROMDOCLINE, startLine, 0);
+            var linesOnScreen = (int)Win32.SendMessage(currentScintilla, SciMsg.SCI_LINESONSCREEN, 0, 0);
+            Win32.SendMessage(currentScintilla, SciMsg.SCI_SETFIRSTVISIBLELINE,
+                Math.Max(0, visibleLine - linesOnScreen / 2), 0);
         }
 
         /// <summary>
