@@ -122,7 +122,6 @@ namespace NppXmlTreeviewPlugin.Forms
             this._filterButton.FlatAppearance.BorderSize = 0;
             this._filterButton.Click += FilterButton_Click;
             this.flowLayoutPanel1.Controls.Add(this._filterButton);
-            this.flowLayoutPanel1.Controls.SetChildIndex(this._filterButton, 2);
             UpdateFilterButtonText();
         }
 
@@ -140,7 +139,6 @@ namespace NppXmlTreeviewPlugin.Forms
             this._attributeButton.FlatAppearance.BorderSize = 0;
             this._attributeButton.Click += AttributeButton_Click;
             this.flowLayoutPanel1.Controls.Add(this._attributeButton);
-            this.flowLayoutPanel1.Controls.SetChildIndex(this._attributeButton, 3);
             UpdateAttributeButtonText();
         }
 
@@ -510,11 +508,9 @@ namespace NppXmlTreeviewPlugin.Forms
                 SetStatusLabelText("Parsing the document");
             }
 
-            string attributeName = attributeNameTextBox.Enabled ? attributeNameTextBox.Text : null;
-
             // Do validations.
             NppXmlNode root;
-            if (!NppXmlNode.TryParse(GetDocumentText(PluginBase.GetCurrentScintilla()), attributeName, _logger, out root))
+            if (!NppXmlNode.TryParse(GetDocumentText(PluginBase.GetCurrentScintilla()), _logger, out root))
             {
                 if (this.LabelStatus.InvokeRequired)
                 {
@@ -838,27 +834,6 @@ namespace NppXmlTreeviewPlugin.Forms
             }
 
             StartWorker(BackgroundWorker_ToggleTreeViewDoWork);
-        }
-
-        private void tagNameToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            attributeToolStripMenuItem.Checked = false;
-            tagNameToolStripMenuItem.Checked = true;
-            attributeNameTextBox.Enabled = false;
-            UpdateUserInterface();
-        }
-
-        private void attributeToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            attributeToolStripMenuItem.Checked = true;
-            tagNameToolStripMenuItem.Checked = false;
-            attributeNameTextBox.Enabled = true;
-            UpdateUserInterface();
-        }
-
-        private void attributeNameTextBox_TextChanged(object sender, EventArgs e)
-        {
-            UpdateUserInterface();
         }
 
         #endregion
