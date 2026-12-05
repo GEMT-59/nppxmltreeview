@@ -810,11 +810,9 @@ namespace NppXmlTreeviewPlugin.Forms
                 endLineStartPos + textBoundary.EndNodePosition.LinePosition,
                 startLineStartPos + textBoundary.StartNodePosition.LinePosition);
 
-            // Center that first line vertically.
+            // Put that first line at the top of the view.
             var visibleLine = (int)Win32.SendMessage(currentScintilla, SciMsg.SCI_VISIBLEFROMDOCLINE, startLine, 0);
-            var linesOnScreen = (int)Win32.SendMessage(currentScintilla, SciMsg.SCI_LINESONSCREEN, 0, 0);
-            Win32.SendMessage(currentScintilla, SciMsg.SCI_SETFIRSTVISIBLELINE,
-                Math.Max(0, visibleLine - linesOnScreen / 2), 0);
+            Win32.SendMessage(currentScintilla, SciMsg.SCI_SETFIRSTVISIBLELINE, visibleLine, 0);
         }
 
         /// <summary>
