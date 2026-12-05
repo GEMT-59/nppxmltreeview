@@ -38,12 +38,12 @@ namespace NppXmlTreeviewPlugin
         {
             var section = "Attributes:" + root.TagName;
             // A type of document never configured starts from the former single list.
-            var common = Main.LoadAttributeList(section, CommonKey) ?? Main.LoadShownAttributes();
+            var common = Main.LoadList(section, CommonKey) ?? Main.LoadShownAttributes();
             var byTag = new Dictionary<string, string[]>(StringComparer.Ordinal);
 
             foreach (var tag in new[] { root.TagName }.Concat(root.CountDescendantTagNames().Keys))
             {
-                var list = Main.LoadAttributeList(section, tag);
+                var list = Main.LoadList(section, tag);
                 if (list != null)
                 {
                     byTag[tag] = list;
@@ -69,7 +69,7 @@ namespace NppXmlTreeviewPlugin
         /// </summary>
         public AttributeProfile WithCommon(string[] attributes)
         {
-            Main.SaveAttributeList(Section, CommonKey, attributes);
+            Main.SaveList(Section, CommonKey, attributes);
             return new AttributeProfile(DocumentType, attributes, _byTag);
         }
 
@@ -78,7 +78,7 @@ namespace NppXmlTreeviewPlugin
         /// </summary>
         public AttributeProfile WithTag(string tag, string[] attributes)
         {
-            Main.SaveAttributeList(Section, tag, attributes);
+            Main.SaveList(Section, tag, attributes);
 
             var byTag = new Dictionary<string, string[]>(_byTag, StringComparer.Ordinal);
             if (attributes == null)

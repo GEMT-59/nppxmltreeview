@@ -94,16 +94,22 @@ namespace NppXmlTreeviewPlugin
 
         #region " Filter settings "
 
-        internal static string[] LoadHiddenTags()
+        private const string HiddenTagsKey = "HiddenTags";
+
+        /// <summary>
+        ///     Reads the element names hidden in a type of document, identified by its root tag name.
+        ///     A type never configured starts from the former single list.
+        /// </summary>
+        internal static string[] LoadHiddenTags(string documentType)
         {
-            var value = new StringBuilder(32767);
-            Win32.GetPrivateProfileString("Filter", "HiddenTags", "", value, value.Capacity, iniFilePath);
-            return value.ToString().Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            return LoadList("Filter:" + documentType, HiddenTagsKey)
+                   ?? LoadList("Filter", HiddenTagsKey)
+                   ?? new string[0];
         }
 
-        internal static void SaveHiddenTags(System.Collections.Generic.IEnumerable<string> tags)
+        internal static void SaveHiddenTags(string documentType, System.Collections.Generic.IEnumerable<string> tags)
         {
-            Win32.WritePrivateProfileString("Filter", "HiddenTags", string.Join(";", tags), iniFilePath);
+            SaveList("Filter:" + documentType, HiddenTagsKey, System.Linq.Enumerable.ToArray(tags));
         }
 
         internal static string[] LoadShownAttributes()
@@ -114,11 +120,11 @@ namespace NppXmlTreeviewPlugin
         }
 
         /// <summary>
-        ///     Reads a list of attribute names; null when the setting does not exist.
+        ///     Reads a list of names; null when the setting does not exist.
         /// </summary>
-        internal static string[] LoadAttributeList(string section, string key)
+        internal static string[] LoadList(string section, string key)
         {
-            const string missing = "?"; // Not a valid attribute name.
+            const string missing = "?"; // Not a valid XML name.
             var value = new StringBuilder(32767);
             Win32.GetPrivateProfileString(section, key, missing, value, value.Capacity, iniFilePath);
             return value.ToString() == missing
@@ -127,9 +133,9 @@ namespace NppXmlTreeviewPlugin
         }
 
         /// <summary>
-        ///     Writes a list of attribute names; null removes the setting.
+        ///     Writes a list of names; null removes the setting.
         /// </summary>
-        internal static void SaveAttributeList(string section, string key, string[] attributes)
+        internal static void SaveList(string section, string key, string[] attributes)
         {
             Win32.WritePrivateProfileString(section, key,
                 attributes == null ? null : string.Join(";", attributes), iniFilePath);

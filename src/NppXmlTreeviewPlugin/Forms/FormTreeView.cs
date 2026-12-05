@@ -61,7 +61,8 @@ namespace NppXmlTreeviewPlugin.Forms
             this.TooltipButtonToogle.SetToolTip(this.ButtonToggle, "Collapse treeview");
 
             this._treeStates = TreeStateStore.Load(Main.TreeStateFilePath, _logger);
-            this._hiddenTags = new HashSet<string>(Main.LoadHiddenTags(), StringComparer.Ordinal);
+            // Known once a document is parsed.
+            this._hiddenTags = new HashSet<string>(StringComparer.Ordinal);
             this._startCollapsed = Main.LoadStartCollapsed();
             InitializeFilterControls();
             InitializeAttributeControls();
@@ -368,8 +369,10 @@ namespace NppXmlTreeviewPlugin.Forms
         {
             var count = this._hiddenTags.Count;
             this._filterButton.Text = count == 0 ? "Filtre" : $"Filtre ({count})";
+            var tip = count == 0 ? "Aucun élément masqué" : "Masqués : " + string.Join(", ", this._hiddenTags);
+            var root = this._rootNode;
             this.TooltipButtonToogle.SetToolTip(this._filterButton,
-                count == 0 ? "Aucun élément masqué" : "Masqués : " + string.Join(", ", this._hiddenTags));
+                root == null ? "Aucun document XML" : $"Type de XML : {root.TagName}\n{tip}");
         }
 
         /// <summary>
@@ -393,6 +396,9 @@ namespace NppXmlTreeviewPlugin.Forms
             }
 
             this._filterMenu.Items.Clear();
+
+            this._filterMenu.Items.Add(new ToolStripMenuItem(EscapeMenuText(
+                root == null ? "Aucun document XML" : $"Éléments affichés - {root.TagName}")) { Enabled = false });
 
             var showAll = new ToolStripMenuItem("Tout afficher") { Enabled = this._hiddenTags.Count > 0 };
             showAll.Click += (s, a) => SetHiddenTags(new HashSet<string>(StringComparer.Ordinal));
@@ -463,10 +469,19 @@ namespace NppXmlTreeviewPlugin.Forms
             SetHiddenTags(tags);
         }
 
+        /// <summary>
+        ///     Hides these elements in the current type of document.
+        /// </summary>
         private void SetHiddenTags(HashSet<string> tags)
         {
+            var root = this._rootNode;
+            if (root == null)
+            {
+                return;
+            }
+
             this._hiddenTags = tags;
-            Main.SaveHiddenTags(tags);
+            Main.SaveHiddenTags(root.TagName, tags);
             UpdateFilterButtonText();
             UpdateUserInterface();
         }
@@ -489,6 +504,10 @@ namespace NppXmlTreeviewPlugin.Forms
             {
                 _logger.Warning(e.Error, e.Error.Message);
             }
+
+            // The type of document may have changed, or there may be no valid document anymore.
+            UpdateFilterButtonText();
+            UpdateAttributeButtonText();
 
             if (this._refreshPending)
             {
@@ -516,6 +535,7 @@ namespace NppXmlTreeviewPlugin.Forms
 
             this._rootNode = null;
             this._profile = null;
+            this._hiddenTags = new HashSet<string>(StringComparer.Ordinal);
 
             if (this.ButtonToggle.InvokeRequired)
             {
@@ -563,6 +583,7 @@ namespace NppXmlTreeviewPlugin.Forms
             }
 
             this._profile = AttributeProfile.Load(root);
+            this._hiddenTags = new HashSet<string>(Main.LoadHiddenTags(root.TagName), StringComparer.Ordinal);
             this._rootNode = root;
 
             if (this.treeView.InvokeRequired)
