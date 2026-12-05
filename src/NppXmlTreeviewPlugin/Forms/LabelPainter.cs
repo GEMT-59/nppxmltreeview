@@ -5,7 +5,7 @@ using NppXmlTreeviewPlugin.Parsers;
 namespace NppXmlTreeviewPlugin.Forms
 {
     /// <summary>
-    ///     Draws the node labels of a tree view with their own colours for attribute names and values.
+    ///     Draws the node labels of a tree view with their own colours for attribute names, values and comments.
     ///     The rest of the label, and the tree itself, keep the colour of the tree view.
     /// </summary>
     class LabelPainter
@@ -21,6 +21,8 @@ namespace NppXmlTreeviewPlugin.Forms
         public Color NameColor { get; set; }
 
         public Color ValueColor { get; set; }
+
+        public Color CommentColor { get; set; }
 
         public LabelPainter(TreeView treeView)
         {
@@ -74,6 +76,8 @@ namespace NppXmlTreeviewPlugin.Forms
                     return NameColor;
                 case NppXmlLabelPartKind.AttributeValue:
                     return ValueColor;
+                case NppXmlLabelPartKind.Comment:
+                    return CommentColor;
                 default:
                     return _treeView.ForeColor;
             }

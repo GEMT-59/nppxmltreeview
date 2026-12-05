@@ -7,7 +7,8 @@
     {
         Text,
         AttributeName,
-        AttributeValue
+        AttributeValue,
+        Comment
     }
 
     /// <summary>

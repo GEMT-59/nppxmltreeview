@@ -38,6 +38,8 @@ namespace NppXmlTreeviewPlugin.Forms
         private const string ValueColorKey = "AttributeValue";
         private static readonly System.Drawing.Color DefaultNameColor = System.Drawing.Color.FromArgb(178, 34, 34);
         private static readonly System.Drawing.Color DefaultValueColor = System.Drawing.Color.FromArgb(0, 70, 200);
+        private const string CommentColorKey = "Comment";
+        private static readonly System.Drawing.Color DefaultCommentColor = System.Drawing.Color.FromArgb(0, 128, 0);
 
         #region CONSTRUCTORS
 
@@ -58,7 +60,8 @@ namespace NppXmlTreeviewPlugin.Forms
             this._labelPainter = new LabelPainter(this.treeView)
             {
                 NameColor = Main.LoadColor(NameColorKey, DefaultNameColor),
-                ValueColor = Main.LoadColor(ValueColorKey, DefaultValueColor)
+                ValueColor = Main.LoadColor(ValueColorKey, DefaultValueColor),
+                CommentColor = Main.LoadColor(CommentColorKey, DefaultCommentColor)
             };
 
             // Get the values from the open document.
@@ -188,7 +191,7 @@ namespace NppXmlTreeviewPlugin.Forms
         }
 
         /// <summary>
-        ///     Adds the entries that choose the colours of attribute names and values.
+        ///     Adds the entries that choose the colours of the labels.
         /// </summary>
         private void AddColorItems(ToolStripItemCollection items)
         {
@@ -202,13 +205,20 @@ namespace NppXmlTreeviewPlugin.Forms
                 color => this._labelPainter.ValueColor = color);
             items.Add(value);
 
+            var comment = new ToolStripMenuItem("Couleur des commentaires...");
+            comment.Click += (s, a) => ChooseColor(CommentColorKey, this._labelPainter.CommentColor,
+                color => this._labelPainter.CommentColor = color);
+            items.Add(comment);
+
             var defaults = new ToolStripMenuItem("Couleurs par défaut");
             defaults.Click += (s, a) =>
             {
                 Main.SaveColor(NameColorKey, null);
                 Main.SaveColor(ValueColorKey, null);
+                Main.SaveColor(CommentColorKey, null);
                 this._labelPainter.NameColor = DefaultNameColor;
                 this._labelPainter.ValueColor = DefaultValueColor;
+                this._labelPainter.CommentColor = DefaultCommentColor;
                 this.treeView.Invalidate();
             };
             items.Add(defaults);

@@ -43,6 +43,11 @@ namespace NppXmlTreeviewPlugin.Parsers
         private readonly Dictionary<string, string> _attributes = new Dictionary<string, string>(StringComparer.Ordinal);
 
         /// <summary>
+        ///     The comment that opens the content of the element, on a single line; null when there is none.
+        /// </summary>
+        public string Comment { get; private set; }
+
+        /// <summary>
         ///     Internal id for the node.
         /// </summary>
         public int Id { get; }
@@ -192,6 +197,12 @@ namespace NppXmlTreeviewPlugin.Parsers
             if(parts.Count > 1)
                 parts.Add(new NppXmlLabelPart("]"));
 
+            if(Comment != null)
+            {
+                parts.Add(new NppXmlLabelPart("   "));
+                parts.Add(new NppXmlLabelPart(Comment, NppXmlLabelPartKind.Comment));
+            }
+
             return parts;
         }
 
@@ -300,6 +311,9 @@ namespace NppXmlTreeviewPlugin.Parsers
 
             node.Name = nodeName;
 
+            // True until something else than white space or a comment is read inside the element.
+            var atContentStart = !xmlTextReader.IsEmptyElement;
+
             // The reader is still on the element: keep its attributes.
             if(xmlTextReader.MoveToFirstAttribute())
             {
@@ -314,6 +328,17 @@ namespace NppXmlTreeviewPlugin.Parsers
 
             while(xmlTextReader.Read())
             {
+                if(atContentStart
+                   && xmlTextReader.NodeType != XmlNodeType.Whitespace
+                   && xmlTextReader.NodeType != XmlNodeType.SignificantWhitespace)
+                {
+                    // Only the first comment is kept.
+                    if(xmlTextReader.NodeType == XmlNodeType.Comment)
+                        node.Comment = ToSingleLine(xmlTextReader.Value);
+
+                    atContentStart = false;
+                }
+
                 // It's a sibling.
                 if(currentDepth == xmlTextReader.Depth)
                 {
@@ -349,6 +374,20 @@ namespace NppXmlTreeviewPlugin.Parsers
 
                 child.EndPosition = new NppXmlNodePosition(xmlTextReader, true);
             }
+        }
+
+        /// <summary>
+        ///     Makes a comment fit in a node label; null when nothing is left.
+        /// </summary>
+        private static string ToSingleLine(string comment)
+        {
+            const int maxLength = 100;
+            var text = string.Join(" ", comment.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+
+            if(text.Length > maxLength)
+                text = text.Substring(0, maxLength) + "...";
+
+            return text.Length == 0 ? null : text;
         }
 
         private void AddNode(NppXmlNode node)
