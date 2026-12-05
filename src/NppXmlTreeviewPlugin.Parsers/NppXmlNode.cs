@@ -161,8 +161,18 @@ namespace NppXmlTreeviewPlugin.Parsers
         /// <returns>The label.</returns>
         public string GetLabel(IEnumerable<string> attributeNames)
         {
+            return string.Concat(GetLabelParts(attributeNames).Select(x => x.Text));
+        }
+
+        /// <summary>
+        ///     Splits the node label, so that attribute names and values can be told apart.
+        /// </summary>
+        /// <param name="attributeNames">The attributes to display, in display order.</param>
+        /// <returns>The pieces of the label, in display order.</returns>
+        public IReadOnlyList<NppXmlLabelPart> GetLabelParts(IEnumerable<string> attributeNames)
+        {
             const int maxValueLength = 60;
-            var parts = new List<string>();
+            var parts = new List<NppXmlLabelPart> { new NppXmlLabelPart(Name) };
 
             foreach(var attributeName in attributeNames)
             {
@@ -173,10 +183,16 @@ namespace NppXmlTreeviewPlugin.Parsers
                 if(value.Length > maxValueLength)
                     value = value.Substring(0, maxValueLength) + "...";
 
-                parts.Add(attributeName + "=" + value);
+                parts.Add(new NppXmlLabelPart(parts.Count == 1 ? "   [" : " | "));
+                parts.Add(new NppXmlLabelPart(attributeName, NppXmlLabelPartKind.AttributeName));
+                parts.Add(new NppXmlLabelPart("="));
+                parts.Add(new NppXmlLabelPart(value, NppXmlLabelPartKind.AttributeValue));
             }
 
-            return parts.Count == 0 ? Name : Name + "   [" + string.Join(" | ", parts) + "]";
+            if(parts.Count > 1)
+                parts.Add(new NppXmlLabelPart("]"));
+
+            return parts;
         }
 
         /// <summary>

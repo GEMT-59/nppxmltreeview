@@ -32,6 +32,12 @@ namespace NppXmlTreeviewPlugin.Forms
         private Button _filterButton;
         private ContextMenuStrip _filterMenu;
         private ContextMenuStrip _nodeMenu;
+        private LabelPainter _labelPainter;
+
+        private const string NameColorKey = "AttributeName";
+        private const string ValueColorKey = "AttributeValue";
+        private static readonly System.Drawing.Color DefaultNameColor = System.Drawing.Color.FromArgb(178, 34, 34);
+        private static readonly System.Drawing.Color DefaultValueColor = System.Drawing.Color.FromArgb(0, 70, 200);
 
         #region CONSTRUCTORS
 
@@ -49,6 +55,11 @@ namespace NppXmlTreeviewPlugin.Forms
             this._startCollapsed = Main.LoadStartCollapsed();
             InitializeFilterControls();
             InitializeAttributeControls();
+            this._labelPainter = new LabelPainter(this.treeView)
+            {
+                NameColor = Main.LoadColor(NameColorKey, DefaultNameColor),
+                ValueColor = Main.LoadColor(ValueColorKey, DefaultValueColor)
+            };
 
             // Get the values from the open document.
             UpdateUserInterface();
@@ -170,7 +181,52 @@ namespace NppXmlTreeviewPlugin.Forms
                     SetCommonAttributes);
             }
 
+            this._attributeMenu.Items.Add(new ToolStripSeparator());
+            AddColorItems(this._attributeMenu.Items);
+
             this._attributeMenu.Show(this._attributeButton, 0, this._attributeButton.Height);
+        }
+
+        /// <summary>
+        ///     Adds the entries that choose the colours of attribute names and values.
+        /// </summary>
+        private void AddColorItems(ToolStripItemCollection items)
+        {
+            var name = new ToolStripMenuItem("Couleur des noms d'attributs...");
+            name.Click += (s, a) => ChooseColor(NameColorKey, this._labelPainter.NameColor,
+                color => this._labelPainter.NameColor = color);
+            items.Add(name);
+
+            var value = new ToolStripMenuItem("Couleur des valeurs...");
+            value.Click += (s, a) => ChooseColor(ValueColorKey, this._labelPainter.ValueColor,
+                color => this._labelPainter.ValueColor = color);
+            items.Add(value);
+
+            var defaults = new ToolStripMenuItem("Couleurs par défaut");
+            defaults.Click += (s, a) =>
+            {
+                Main.SaveColor(NameColorKey, null);
+                Main.SaveColor(ValueColorKey, null);
+                this._labelPainter.NameColor = DefaultNameColor;
+                this._labelPainter.ValueColor = DefaultValueColor;
+                this.treeView.Invalidate();
+            };
+            items.Add(defaults);
+        }
+
+        private void ChooseColor(string key, System.Drawing.Color current, Action<System.Drawing.Color> apply)
+        {
+            using (var dialog = new ColorDialog { Color = current, FullOpen = true })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                Main.SaveColor(key, dialog.Color);
+                apply(dialog.Color);
+                this.treeView.Invalidate();
+            }
         }
 
         /// <summary>
@@ -269,9 +325,7 @@ namespace NppXmlTreeviewPlugin.Forms
             while (pending.Count > 0)
             {
                 var treeNode = pending.Pop();
-                var source = ((TextBoundary)treeNode.Tag).Source;
-                treeNode.Text = source.GetLabel(profile.For(source.TagName));
-                treeNode.ToolTipText = treeNode.Text;
+                SetLabel(treeNode, (TextBoundary)treeNode.Tag, profile);
                 foreach (TreeNode child in treeNode.Nodes)
                 {
                     pending.Push(child);
@@ -853,15 +907,24 @@ namespace NppXmlTreeviewPlugin.Forms
         /// <returns>The tree node.</returns>
         private TreeNode GenerateTreeNode(NppXmlNode node)
         {
-            var label = node.GetLabel(this._profile.For(node.TagName));
-            return new TreeNode
-            {
-                ToolTipText = label,
-                Tag = new TextBoundary(node.StartPosition, node.EndPosition, node.Id, node.TagName) { Source = node },
-                Text = label,
-                // The name is the key.
-                Name = node.Id.ToString()
-            };
+            // The name is the key.
+            var treeNode = new TreeNode { Name = node.Id.ToString() };
+            SetLabel(treeNode,
+                new TextBoundary(node.StartPosition, node.EndPosition, node.Id, node.TagName) { Source = node },
+                this._profile);
+            return treeNode;
+        }
+
+        /// <summary>
+        ///     Sets the label of a tree node from the attributes its element displays.
+        /// </summary>
+        private static void SetLabel(TreeNode treeNode, TextBoundary boundary, AttributeProfile profile)
+        {
+            boundary.LabelParts = boundary.Source.GetLabelParts(profile.For(boundary.TagName));
+            // The tag is a struct: assigned once complete.
+            treeNode.Tag = boundary;
+            treeNode.Text = string.Concat(boundary.LabelParts.Select(x => x.Text));
+            treeNode.ToolTipText = treeNode.Text;
         }
 
         #endregion

@@ -65,6 +65,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="NppXmlLabelPart.cs" />
     <Compile Include="NppXmlNode.cs" />
     <Compile Include="NppXmlNodePosition.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

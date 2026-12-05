@@ -129,6 +129,33 @@ namespace NppXmlTreeviewPlugin
                 attributes == null ? null : string.Join(";", attributes), iniFilePath);
         }
 
+        /// <summary>
+        ///     Reads a colour written as #RRGGBB.
+        /// </summary>
+        internal static Color LoadColor(string key, Color defaultColor)
+        {
+            var value = new StringBuilder(64);
+            Win32.GetPrivateProfileString("Colors", key, "", value, value.Capacity, iniFilePath);
+            try
+            {
+                return value.Length == 0 ? defaultColor : ColorTranslator.FromHtml(value.ToString());
+            }
+            catch (Exception)
+            {
+                // A hand written value that is not a colour.
+                return defaultColor;
+            }
+        }
+
+        /// <summary>
+        ///     Writes a colour; null goes back to the default one.
+        /// </summary>
+        internal static void SaveColor(string key, Color? color)
+        {
+            Win32.WritePrivateProfileString("Colors", key,
+                color == null ? null : $"#{color.Value.R:X2}{color.Value.G:X2}{color.Value.B:X2}", iniFilePath);
+        }
+
         internal static bool LoadOpenAtStartup()
         {
             return Win32.GetPrivateProfileInt("View", "OpenAtStartup", 1, iniFilePath) != 0;

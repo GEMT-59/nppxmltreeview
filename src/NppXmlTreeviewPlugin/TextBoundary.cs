@@ -39,6 +39,11 @@ namespace NppXmlTreeviewPlugin
         public NppXmlNode Source { get; set; }
 
         /// <summary>
+        /// The pieces of the node label, as currently displayed.
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<NppXmlLabelPart> LabelParts { get; set; }
+
+        /// <summary>
         /// The XML tag name.
         /// </summary>
         public string TagName { get; private set; }
