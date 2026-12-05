@@ -98,6 +98,8 @@
       <DependentUpon>FormTreeView.cs</DependentUpon>
     </Compile>
     <Compile Include="Forms\LabelPainter.cs" />
+    <Compile Include="Forms\TreeState.cs" />
+    <Compile Include="Forms\TreeStateStore.cs" />
     <Compile Include="Main.cs" />
     <Compile Include="NppPluginNETBase.cs" />
     <Compile Include="NppPluginNETHelper.cs" />

@@ -80,8 +80,14 @@ namespace NppXmlTreeviewPlugin
             Marshal.FreeHGlobal(pTbIcons);
         }
 
+        /// <summary>
+        ///     The file that keeps the state of the trees, next to the settings.
+        /// </summary>
+        internal static string TreeStateFilePath => Path.ChangeExtension(iniFilePath, ".state");
+
         internal static void PluginCleanUp()
         {
+            frmMyDlg?.PersistTreeState();
             Win32.WritePrivateProfileString("SomeSection", "SomeKey", someSetting ? "1" : "0", iniFilePath);
         }
         #endregion

@@ -34,6 +34,13 @@ namespace NppXmlTreeviewPlugin.Forms
         private ContextMenuStrip _nodeMenu;
         private LabelPainter _labelPainter;
 
+        // The state of the trees already displayed, per file.
+        private readonly TreeStateStore _treeStates;
+        // The file of the tree on display; null when there is no complete tree to remember.
+        private string _displayedPath;
+        // The file being parsed.
+        private string _parsedPath;
+
         private const string NameColorKey = "AttributeName";
         private const string ValueColorKey = "AttributeValue";
         private static readonly System.Drawing.Color DefaultNameColor = System.Drawing.Color.FromArgb(178, 34, 34);
@@ -53,6 +60,7 @@ namespace NppXmlTreeviewPlugin.Forms
 
             this.TooltipButtonToogle.SetToolTip(this.ButtonToggle, "Collapse treeview");
 
+            this._treeStates = TreeStateStore.Load(Main.TreeStateFilePath, _logger);
             this._hiddenTags = new HashSet<string>(Main.LoadHiddenTags(), StringComparer.Ordinal);
             this._startCollapsed = Main.LoadStartCollapsed();
             InitializeFilterControls();
@@ -97,6 +105,20 @@ namespace NppXmlTreeviewPlugin.Forms
             }
 
             StartWorker(BackgroundWorker_SetNodeSelectionDoWork);
+        }
+
+        /// <summary>
+        ///     Remembers the state of the tree on display, if any, and writes the states to disk.
+        /// </summary>
+        public void PersistTreeState()
+        {
+            if (this._displayedPath != null && this.treeView.Nodes.Count > 0)
+            {
+                var state = TreeState.Capture(this.treeView);
+                state.AllExpanded = this._expanded;
+                this._treeStates.Set(this._displayedPath, state);
+                this._treeStates.Save();
+            }
         }
 
         #endregion
@@ -381,6 +403,10 @@ namespace NppXmlTreeviewPlugin.Forms
             {
                 this._startCollapsed = !this._startCollapsed;
                 Main.SaveStartCollapsed(this._startCollapsed);
+                // The new choice applies to every file, the displayed one included.
+                this._treeStates.Clear();
+                this._treeStates.Save();
+                this._displayedPath = null;
                 UpdateUserInterface();
             };
             this._filterMenu.Items.Add(startCollapsed);
@@ -478,6 +504,16 @@ namespace NppXmlTreeviewPlugin.Forms
         /// <param name="e">The event arguments.</param>
         private void BackgroundWorker_UpdateUserInterfaceDoWork(object sender, DoWorkEventArgs e)
         {
+            // Before anything changes the tree on display.
+            if (this.treeView.InvokeRequired)
+            {
+                this.treeView.Invoke(new SaveTreeStateDelegate(SaveTreeState));
+            }
+            else
+            {
+                SaveTreeState();
+            }
+
             this._rootNode = null;
             this._profile = null;
 
@@ -507,6 +543,8 @@ namespace NppXmlTreeviewPlugin.Forms
             {
                 SetStatusLabelText("Parsing the document");
             }
+
+            this._parsedPath = GetCurrentPath();
 
             // Do validations.
             NppXmlNode root;
@@ -691,12 +729,33 @@ namespace NppXmlTreeviewPlugin.Forms
         }
 
         /// <summary>
-        ///     Displays a freshly built tree, collapsed or expanded according to the setting.
+        ///     Remembers the state of the tree on display for its file.
+        /// </summary>
+        private void SaveTreeState()
+        {
+            PersistTreeState();
+            this._displayedPath = null;
+        }
+
+        /// <summary>
+        ///     Displays a freshly built tree: as it was left if its file has already been displayed,
+        ///     otherwise collapsed or expanded according to the setting.
         /// </summary>
         private void ShowInitialTreeView()
         {
             // The type of document may have changed.
             UpdateAttributeButtonText();
+            this._displayedPath = this._parsedPath;
+
+            TreeState state;
+            if (this._treeStates.TryGet(this._displayedPath, out state))
+            {
+                this.treeView.ShowNodeToolTips = true;
+                this.treeView.Visible = true;
+                state.ApplyTo(this.treeView);
+                SetToggleState(state.AllExpanded);
+                return;
+            }
 
             if (!this._startCollapsed)
             {
@@ -720,10 +779,7 @@ namespace NppXmlTreeviewPlugin.Forms
             this.treeView.Nodes[0].EnsureVisible();
             this.treeView.Visible = true;
 
-            this._expanded = true;
-
-            this.ButtonToggle.Image = Resources.toggle;
-            this.TooltipButtonToogle.SetToolTip(this.ButtonToggle, "Collapse treeview");
+            SetToggleState(true);
         }
 
         /// <summary>
@@ -734,10 +790,19 @@ namespace NppXmlTreeviewPlugin.Forms
             this.treeView.ShowNodeToolTips = true;
             this.treeView.CollapseAll();
             this.treeView.Nodes[0].EnsureVisible();
-            this._expanded = false;
 
-            this.ButtonToggle.Image = Resources.toggle_expand;
-            this.TooltipButtonToogle.SetToolTip(this.ButtonToggle, "Expand treeview");
+            SetToggleState(false);
+        }
+
+        /// <summary>
+        ///     Sets what the toggle button will do next.
+        /// </summary>
+        private void SetToggleState(bool expanded)
+        {
+            this._expanded = expanded;
+            this.ButtonToggle.Image = expanded ? Resources.toggle : Resources.toggle_expand;
+            this.TooltipButtonToogle.SetToolTip(this.ButtonToggle,
+                expanded ? "Collapse treeview" : "Expand treeview");
         }
 
         /// <summary>
@@ -884,6 +949,16 @@ namespace NppXmlTreeviewPlugin.Forms
         }
 
         /// <summary>
+        ///     Gets the path of the current document (its tab name when it has never been saved).
+        /// </summary>
+        private static string GetCurrentPath()
+        {
+            var path = new StringBuilder(Win32.MAX_PATH);
+            Win32.SendMessage(PluginBase.nppData._nppHandle, NppMsg.NPPM_GETFULLCURRENTPATH, Win32.MAX_PATH, path);
+            return path.ToString();
+        }
+
+        /// <summary>
         /// Method to generate a treenode from a npp tree node.
         /// </summary>
         /// <param name="node">The npp tree node.</param>
@@ -913,6 +988,8 @@ namespace NppXmlTreeviewPlugin.Forms
         #endregion
 
         #region PRIVATE DELEGATES
+
+        private delegate void SaveTreeStateDelegate();
 
         private delegate void ClearNodesDelegate();
 
