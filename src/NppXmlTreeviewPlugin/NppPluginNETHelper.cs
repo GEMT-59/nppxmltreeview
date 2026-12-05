@@ -1082,7 +1082,7 @@ namespace NppPluginNET
          * hwndFrom is really an environment specific window handle or pointer
          * but most clients of Scintilla.h do not have this type visible. */
         public IntPtr hwndFrom;
-        public uint idFrom;
+        public IntPtr idFrom;            /* uptr_t: 64 bits in a 64 bit process */
         public uint code;
     }
 
@@ -1090,17 +1090,17 @@ namespace NppPluginNET
     public struct SCNotification
     {
         public Sci_NotifyHeader nmhdr;
-        public int position;            /* SCN_STYLENEEDED, SCN_MODIFIED, SCN_DWELLSTART, SCN_DWELLEND */
+        public IntPtr position;            /* SCN_STYLENEEDED, SCN_MODIFIED, SCN_DWELLSTART, SCN_DWELLEND */
         public int ch;                    /* SCN_CHARADDED, SCN_KEY */
         public int modifiers;            /* SCN_KEY */
         public int modificationType;    /* SCN_MODIFIED */
         public IntPtr text;                /* SCN_MODIFIED, SCN_USERLISTSELECTION, SCN_AUTOCSELECTION */
-        public int length;                /* SCN_MODIFIED */
-        public int linesAdded;            /* SCN_MODIFIED */
+        public IntPtr length;            /* SCN_MODIFIED */
+        public IntPtr linesAdded;        /* SCN_MODIFIED */
         public int message;                /* SCN_MACRORECORD */
-        public uint wParam;                /* SCN_MACRORECORD */
-        public int lParam;                /* SCN_MACRORECORD */
-        public int line;                /* SCN_MODIFIED */
+        public IntPtr wParam;            /* SCN_MACRORECORD */
+        public IntPtr lParam;            /* SCN_MACRORECORD */
+        public IntPtr line;                /* SCN_MODIFIED */
         public int foldLevelNow;        /* SCN_MODIFIED */
         public int foldLevelPrev;        /* SCN_MODIFIED */
         public int margin;                /* SCN_MARGINCLICK */
@@ -1108,7 +1108,7 @@ namespace NppPluginNET
         public int x;                    /* SCN_DWELLSTART, SCN_DWELLEND */
         public int y;                    /* SCN_DWELLSTART, SCN_DWELLEND */
         public int token;                /* SCN_MODIFIED with SC_MOD_CONTAINER */
-        public int annotationLinesAdded;/* SC_MOD_CHANGEANNOTATION */
+        public IntPtr annotationLinesAdded;/* SC_MOD_CHANGEANNOTATION */
         public int updated;             /* SCN_UPDATEUI */
     }
 

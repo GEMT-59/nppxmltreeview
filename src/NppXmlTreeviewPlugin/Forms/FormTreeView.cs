@@ -24,8 +24,9 @@ namespace NppXmlTreeviewPlugin.Forms
         private volatile HashSet<string> _hiddenTags;
         private volatile bool _refreshPending;
         private bool _startCollapsed;
-        // Attributes appended to the node labels, in display order. Replaced as a whole.
-        private volatile string[] _shownAttributes;
+        // Attributes appended to the node labels, for the type of the current document.
+        // Null when there is no tree. Replaced as a whole.
+        private volatile AttributeProfile _profile;
         private Button _attributeButton;
         private ContextMenuStrip _attributeMenu;
         private Button _filterButton;
@@ -46,7 +47,6 @@ namespace NppXmlTreeviewPlugin.Forms
 
             this._hiddenTags = new HashSet<string>(Main.LoadHiddenTags(), StringComparer.Ordinal);
             this._startCollapsed = Main.LoadStartCollapsed();
-            this._shownAttributes = Main.LoadShownAttributes();
             InitializeFilterControls();
             InitializeAttributeControls();
 
@@ -71,11 +71,7 @@ namespace NppXmlTreeviewPlugin.Forms
             }
 
             // Start the background worker.
-            var backgroundWorker = new BackgroundWorker();
-            backgroundWorker.DoWork += BackgroundWorker_UpdateUserInterfaceDoWork;
-            backgroundWorker.RunWorkerCompleted += BackgroundWorker_UpdateUserInterfaceCompleted;
-            backgroundWorker.RunWorkerAsync();
-            this._workerIsRunning = true;
+            StartWorker(BackgroundWorker_UpdateUserInterfaceDoWork);
         }
 
 
@@ -86,11 +82,7 @@ namespace NppXmlTreeviewPlugin.Forms
                 return;
             }
 
-            // Start the background worker.
-            var backgroundWorker = new BackgroundWorker();
-            backgroundWorker.DoWork += BackgroundWorker_SetNodeSelectionDoWork;
-            backgroundWorker.RunWorkerAsync();
-            this._workerIsRunning = true;
+            StartWorker(BackgroundWorker_SetNodeSelectionDoWork);
         }
 
         #endregion
@@ -140,23 +132,82 @@ namespace NppXmlTreeviewPlugin.Forms
 
         private void UpdateAttributeButtonText()
         {
-            var attributes = this._shownAttributes;
-            this._attributeButton.Text = attributes.Length == 0 ? "Attributs" : $"Attributs ({attributes.Length})";
-            this.TooltipButtonToogle.SetToolTip(this._attributeButton,
-                attributes.Length == 0 ? "Aucun attribut affiché" : "Affichés : " + string.Join(", ", attributes));
+            var profile = this._profile;
+            var count = profile == null ? 0 : profile.Common.Length;
+            this._attributeButton.Text = count == 0 ? "Attributs" : $"Attributs ({count})";
+
+            var tip = "Aucun document XML";
+            if (profile != null)
+            {
+                tip = $"Type de XML : {profile.DocumentType}\nCommuns : {Describe(profile.Common)}";
+                foreach (var tag in profile.CustomizedTags)
+                {
+                    tip += $"\n{tag} : {Describe(profile.For(tag))}";
+                }
+            }
+            this.TooltipButtonToogle.SetToolTip(this._attributeButton, tip);
         }
 
         /// <summary>
-        ///     Shows one checkable entry per attribute name found in the document.
+        ///     Shows the common list of the current type of document.
         /// </summary>
         private void AttributeButton_Click(object sender, EventArgs e)
         {
             var root = this._rootNode;
-            var counts = root == null
-                ? new SortedDictionary<string, int>(StringComparer.Ordinal)
-                : root.CountAttributeNames();
+            var profile = this._profile;
 
-            foreach (var name in this._shownAttributes)
+            this._attributeMenu.Items.Clear();
+
+            if (root == null || profile == null)
+            {
+                this._attributeMenu.Items.Add(new ToolStripMenuItem("Aucun document XML") { Enabled = false });
+            }
+            else
+            {
+                this._attributeMenu.Items.Add(new ToolStripMenuItem(
+                    EscapeMenuText($"Attributs communs - {profile.DocumentType}")) { Enabled = false });
+                AddAttributeItems(this._attributeMenu.Items, root.CountAttributeNames(), profile.Common,
+                    SetCommonAttributes);
+            }
+
+            this._attributeMenu.Show(this._attributeButton, 0, this._attributeButton.Height);
+        }
+
+        /// <summary>
+        ///     Creates the sub menu that sets the attributes of one element name.
+        /// </summary>
+        private ToolStripMenuItem CreateTagAttributeMenu(string tag)
+        {
+            var root = this._rootNode;
+            var profile = this._profile;
+            var menu = new ToolStripMenuItem(EscapeMenuText($"Attributs des éléments « {tag} »"));
+            if (root == null || profile == null)
+            {
+                menu.Enabled = false;
+                return menu;
+            }
+
+            var useCommon = new ToolStripMenuItem("Revenir aux attributs communs")
+            {
+                Enabled = profile.IsCustomized(tag)
+            };
+            useCommon.Click += (s, a) => SetTagAttributes(tag, null);
+            menu.DropDownItems.Add(useCommon);
+
+            // The first change gives the element name its own list, started from the common one.
+            AddAttributeItems(menu.DropDownItems, root.CountAttributeNames(tag), profile.For(tag),
+                attributes => SetTagAttributes(tag, attributes));
+            return menu;
+        }
+
+        /// <summary>
+        ///     Adds one checkable entry per attribute name, preceded by an entry that unchecks them all.
+        /// </summary>
+        private static void AddAttributeItems(ToolStripItemCollection items, SortedDictionary<string, int> counts,
+            string[] selected, Action<string[]> apply)
+        {
+            // Keep the selected attributes listed even when no element carries them.
+            foreach (var name in selected)
             {
                 if (!counts.ContainsKey(name))
                 {
@@ -164,38 +215,46 @@ namespace NppXmlTreeviewPlugin.Forms
                 }
             }
 
-            this._attributeMenu.Items.Clear();
-
-            var clear = new ToolStripMenuItem("Aucun attribut") { Enabled = this._shownAttributes.Length > 0 };
-            clear.Click += (s, a) => SetShownAttributes(new string[0]);
-            this._attributeMenu.Items.Add(clear);
-            this._attributeMenu.Items.Add(new ToolStripSeparator());
+            var clear = new ToolStripMenuItem("Aucun attribut") { Enabled = selected.Length > 0 };
+            clear.Click += (s, a) => apply(new string[0]);
+            items.Add(clear);
+            items.Add(new ToolStripSeparator());
 
             foreach (var pair in counts)
             {
-                this._attributeMenu.Items.Add(CreateAttributeMenuItem(pair.Key, $"{pair.Key} ({pair.Value})"));
+                var name = pair.Key;
+                var item = new ToolStripMenuItem(EscapeMenuText($"{name} ({pair.Value})"))
+                {
+                    Checked = selected.Contains(name)
+                };
+                item.Click += (s, a) => apply(selected.Contains(name)
+                    ? selected.Where(x => x != name).ToArray()
+                    : selected.Concat(new[] { name }).ToArray());
+                items.Add(item);
             }
-
-            this._attributeMenu.Show(this._attributeButton, 0, this._attributeButton.Height);
         }
 
-        private ToolStripMenuItem CreateAttributeMenuItem(string name, string text)
+        private void SetCommonAttributes(string[] attributes)
         {
-            // A single ampersand would be read as a keyboard mnemonic.
-            var item = new ToolStripMenuItem(text.Replace("&", "&&"))
+            var profile = this._profile;
+            if (profile != null)
             {
-                Checked = this._shownAttributes.Contains(name)
-            };
-            item.Click += (s, a) => SetShownAttributes(this._shownAttributes.Contains(name)
-                ? this._shownAttributes.Where(x => x != name).ToArray()
-                : this._shownAttributes.Concat(new[] { name }).ToArray());
-            return item;
+                ApplyProfile(profile.WithCommon(attributes));
+            }
         }
 
-        private void SetShownAttributes(string[] attributes)
+        private void SetTagAttributes(string tag, string[] attributes)
         {
-            this._shownAttributes = attributes;
-            Main.SaveShownAttributes(attributes);
+            var profile = this._profile;
+            if (profile != null)
+            {
+                ApplyProfile(profile.WithTag(tag, attributes));
+            }
+        }
+
+        private void ApplyProfile(AttributeProfile profile)
+        {
+            this._profile = profile;
             UpdateAttributeButtonText();
 
             if (this._workerIsRunning)
@@ -210,7 +269,8 @@ namespace NppXmlTreeviewPlugin.Forms
             while (pending.Count > 0)
             {
                 var treeNode = pending.Pop();
-                treeNode.Text = ((TextBoundary)treeNode.Tag).Source.GetLabel(attributes);
+                var source = ((TextBoundary)treeNode.Tag).Source;
+                treeNode.Text = source.GetLabel(profile.For(source.TagName));
                 treeNode.ToolTipText = treeNode.Text;
                 foreach (TreeNode child in treeNode.Nodes)
                 {
@@ -262,6 +322,13 @@ namespace NppXmlTreeviewPlugin.Forms
                 UpdateUserInterface();
             };
             this._filterMenu.Items.Add(startCollapsed);
+
+            var openAtStartup = new ToolStripMenuItem("Ouvrir le panneau au démarrage")
+            {
+                Checked = Main.LoadOpenAtStartup()
+            };
+            openAtStartup.Click += (s, a) => Main.SaveOpenAtStartup(!openAtStartup.Checked);
+            this._filterMenu.Items.Add(openAtStartup);
             this._filterMenu.Items.Add(new ToolStripSeparator());
 
             foreach (var pair in counts)
@@ -293,16 +360,7 @@ namespace NppXmlTreeviewPlugin.Forms
             showAll.Click += (s, a) => SetHiddenTags(new HashSet<string>(StringComparer.Ordinal));
             this._nodeMenu.Items.Add(showAll);
 
-            var source = ((TextBoundary)node.Tag).Source;
-            if (source.Attributes.Count > 0)
-            {
-                var attributes = new ToolStripMenuItem("Attributs à afficher");
-                foreach (var name in source.Attributes.Keys)
-                {
-                    attributes.DropDownItems.Add(CreateAttributeMenuItem(name, name));
-                }
-                this._nodeMenu.Items.Add(attributes);
-            }
+            this._nodeMenu.Items.Add(CreateTagAttributeMenu(tag));
 
             this._nodeMenu.Show(this.treeView, location);
         }
@@ -325,8 +383,25 @@ namespace NppXmlTreeviewPlugin.Forms
             UpdateUserInterface();
         }
 
-        private void BackgroundWorker_UpdateUserInterfaceCompleted(object sender, RunWorkerCompletedEventArgs e)
+        private void StartWorker(DoWorkEventHandler work)
         {
+            var backgroundWorker = new BackgroundWorker();
+            backgroundWorker.DoWork += work;
+            backgroundWorker.RunWorkerCompleted += BackgroundWorker_Completed;
+            this._workerIsRunning = true;
+            backgroundWorker.RunWorkerAsync();
+        }
+
+        private void BackgroundWorker_Completed(object sender, RunWorkerCompletedEventArgs e)
+        {
+            // Released here so that a failing worker cannot block the following ones.
+            this._workerIsRunning = false;
+
+            if (e.Error != null)
+            {
+                _logger.Warning(e.Error, e.Error.Message);
+            }
+
             if (this._refreshPending)
             {
                 this._refreshPending = false;
@@ -342,6 +417,7 @@ namespace NppXmlTreeviewPlugin.Forms
         private void BackgroundWorker_UpdateUserInterfaceDoWork(object sender, DoWorkEventArgs e)
         {
             this._rootNode = null;
+            this._profile = null;
 
             if (this.ButtonToggle.InvokeRequired)
             {
@@ -373,7 +449,8 @@ namespace NppXmlTreeviewPlugin.Forms
             string attributeName = attributeNameTextBox.Enabled ? attributeNameTextBox.Text : null;
 
             // Do validations.
-            if (!NppXmlNode.TryParse(GetDocumentText(PluginBase.GetCurrentScintilla()), attributeName, _logger, out this._rootNode))
+            NppXmlNode root;
+            if (!NppXmlNode.TryParse(GetDocumentText(PluginBase.GetCurrentScintilla()), attributeName, _logger, out root))
             {
                 if (this.LabelStatus.InvokeRequired)
                 {
@@ -384,9 +461,11 @@ namespace NppXmlTreeviewPlugin.Forms
                     SetStatusLabelText("Document is not valid.");
                 }
 
-                this._workerIsRunning = false;
                 return;
             }
+
+            this._profile = AttributeProfile.Load(root);
+            this._rootNode = root;
 
             if (this.treeView.InvokeRequired)
             {
@@ -437,8 +516,6 @@ namespace NppXmlTreeviewPlugin.Forms
             {
                 EnableToggleButton(true);
             }
-
-            this._workerIsRunning = false;
         }
 
         /// <summary>
@@ -470,8 +547,6 @@ namespace NppXmlTreeviewPlugin.Forms
                     ExpandTreeView();
                 }
             }
-
-            this._workerIsRunning = false;
         }
 
         /// <summary>
@@ -490,7 +565,8 @@ namespace NppXmlTreeviewPlugin.Forms
             var selectionStartPosInLine =
                 (int)Win32.SendMessage(currentScintilla, SciMsg.SCI_GETCOLUMN, selectionStartPos, 0);
 
-            var node = this._rootNode.FindNppXmlNodeByLine(selectionStartLine, selectionStartPosInLine);
+            // No tree when the current document could not be parsed.
+            var node = this._rootNode?.FindNppXmlNodeByLine(selectionStartLine, selectionStartPosInLine);
 
             if (null != node)
             {
@@ -503,8 +579,6 @@ namespace NppXmlTreeviewPlugin.Forms
                     SetTreeviewSelection(node.Id.ToString());
                 }
             }
-
-            this._workerIsRunning = false;
         }
 
         /// <summary>
@@ -561,6 +635,9 @@ namespace NppXmlTreeviewPlugin.Forms
         /// </summary>
         private void ShowInitialTreeView()
         {
+            // The type of document may have changed.
+            UpdateAttributeButtonText();
+
             if (!this._startCollapsed)
             {
                 ExpandTreeView();
@@ -698,11 +775,7 @@ namespace NppXmlTreeviewPlugin.Forms
                 return;
             }
 
-            // Start the background worker.
-            var backgroundWorker = new BackgroundWorker();
-            backgroundWorker.DoWork += BackgroundWorker_ToggleTreeViewDoWork;
-            backgroundWorker.RunWorkerAsync();
-            this._workerIsRunning = true;
+            StartWorker(BackgroundWorker_ToggleTreeViewDoWork);
         }
 
         private void tagNameToolStripMenuItem_Click(object sender, EventArgs e)
@@ -729,6 +802,17 @@ namespace NppXmlTreeviewPlugin.Forms
         #endregion
 
         #region PRIVATE STATIC METHODS
+
+        private static string Describe(string[] attributes)
+        {
+            return attributes.Length == 0 ? "aucun" : string.Join(", ", attributes);
+        }
+
+        // A single ampersand would be read as a keyboard mnemonic.
+        private static string EscapeMenuText(string text)
+        {
+            return text.Replace("&", "&&");
+        }
 
         /// <summary>
         ///     Method to add a tree node to a parent tree node.
@@ -769,7 +853,7 @@ namespace NppXmlTreeviewPlugin.Forms
         /// <returns>The tree node.</returns>
         private TreeNode GenerateTreeNode(NppXmlNode node)
         {
-            var label = node.GetLabel(this._shownAttributes);
+            var label = node.GetLabel(this._profile.For(node.TagName));
             return new TreeNode
             {
                 ToolTipText = label,

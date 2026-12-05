@@ -47,12 +47,17 @@ namespace NppXmlTreeviewPlugin
         [DllExport(CallingConvention = CallingConvention.Cdecl)]
         static void beNotified(IntPtr notifyCode)
         {
-            SCNotification nc = (SCNotification)Marshal.PtrToStructure(notifyCode, typeof(SCNotification));
-            switch (nc.nmhdr.code)
+            SCNotification nc = (SCNotification)Marshal.PtrToStructure(notifyCode, typeof(SCNotification));            switch (nc.nmhdr.code)
             {
                 case (uint)NppMsg.NPPN_TBMODIFICATION:
                     PluginBase._funcItems.RefreshItems();
                     Main.SetToolBarIcon();
+                    break;
+                case (uint)NppMsg.NPPN_READY:
+                    if (Main.LoadOpenAtStartup())
+                    {
+                        Main.myDockableDialog();
+                    }
                     break;
                 case (uint)NppMsg.NPPN_SHUTDOWN:
                     Main.PluginCleanUp();
@@ -60,7 +65,8 @@ namespace NppXmlTreeviewPlugin
                     break;
                 case (uint)NppMsg.NPPN_FILESAVED:
                 case (uint)NppMsg.NPPN_FILEOPENED:
-                case 4294967294:
+                // Sent once the document is really in the editor: file opened or tab changed.
+                case (uint)NppMsg.NPPN_BUFFERACTIVATED:
                     if (null == Main.frmMyDlg)
                     {
                         return;
@@ -68,7 +74,10 @@ namespace NppXmlTreeviewPlugin
                     Main.frmMyDlg.UpdateUserInterface();
                     break;
                 case (uint)SciMsg.SCN_MODIFIED:
-                    if (null == Main.frmMyDlg || !new[] { 1048576, 2064, 16400 }.Contains(nc.modificationType))
+                    // Never received in 64 bits while the notification structure was wrong. Kept to 32 bits:
+                    // it rebuilds the tree on each edit and moves the focus to the tree on indicator changes.
+                    if (IntPtr.Size != 4 || null == Main.frmMyDlg
+                        || !new[] { 1048576, 2064, 16400 }.Contains(nc.modificationType))
                     {
                         return;
                     }

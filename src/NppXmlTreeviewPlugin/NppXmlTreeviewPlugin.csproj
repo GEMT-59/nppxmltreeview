@@ -82,6 +82,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AttributeProfile.cs" />
     <Compile Include="DllExport\DllExportAttribute.cs" />
     <Compile Include="Extensions\StringExtensions.cs" />
     <Compile Include="Forms\FormAbout.cs">

@@ -127,26 +127,30 @@ namespace NppXmlTreeviewPlugin.Parsers
         /// <summary>
         ///     Counts the attribute names used by this node and its descendants.
         /// </summary>
+        /// <param name="tagName">Limits the count to the elements with this tag name; null counts all.</param>
         /// <returns>The number of elements carrying each attribute, sorted by attribute name.</returns>
-        public SortedDictionary<string, int> CountAttributeNames()
+        public SortedDictionary<string, int> CountAttributeNames(string tagName = null)
         {
             var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            CountAttributeNames(counts);
+            CountAttributeNames(tagName, counts);
             return counts;
         }
 
-        private void CountAttributeNames(IDictionary<string, int> counts)
+        private void CountAttributeNames(string tagName, IDictionary<string, int> counts)
         {
-            foreach(var name in _attributes.Keys)
+            if(tagName == null || TagName == tagName)
             {
-                int count;
-                counts.TryGetValue(name, out count);
-                counts[name] = count + 1;
+                foreach(var name in _attributes.Keys)
+                {
+                    int count;
+                    counts.TryGetValue(name, out count);
+                    counts[name] = count + 1;
+                }
             }
 
             foreach(var child in _childNodes)
             {
-                child.CountAttributeNames(counts);
+                child.CountAttributeNames(tagName, counts);
             }
         }
 

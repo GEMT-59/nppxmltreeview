@@ -107,9 +107,36 @@ namespace NppXmlTreeviewPlugin
             return value.ToString().Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
         }
 
-        internal static void SaveShownAttributes(string[] attributes)
+        /// <summary>
+        ///     Reads a list of attribute names; null when the setting does not exist.
+        /// </summary>
+        internal static string[] LoadAttributeList(string section, string key)
         {
-            Win32.WritePrivateProfileString("View", "Attributes", string.Join(";", attributes), iniFilePath);
+            const string missing = "?"; // Not a valid attribute name.
+            var value = new StringBuilder(32767);
+            Win32.GetPrivateProfileString(section, key, missing, value, value.Capacity, iniFilePath);
+            return value.ToString() == missing
+                ? null
+                : value.ToString().Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        /// <summary>
+        ///     Writes a list of attribute names; null removes the setting.
+        /// </summary>
+        internal static void SaveAttributeList(string section, string key, string[] attributes)
+        {
+            Win32.WritePrivateProfileString(section, key,
+                attributes == null ? null : string.Join(";", attributes), iniFilePath);
+        }
+
+        internal static bool LoadOpenAtStartup()
+        {
+            return Win32.GetPrivateProfileInt("View", "OpenAtStartup", 1, iniFilePath) != 0;
+        }
+
+        internal static void SaveOpenAtStartup(bool value)
+        {
+            Win32.WritePrivateProfileString("View", "OpenAtStartup", value ? "1" : "0", iniFilePath);
         }
 
         internal static bool LoadStartCollapsed()
